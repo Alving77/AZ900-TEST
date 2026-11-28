@@ -388,25 +388,25 @@ function tside(d,lang,inter){
   let h=`<div class="col ${lang}"><div class="lang">${es?'ESPAÑOL':'ENGLISH'}<button class="say" data-say="${d.n}" data-l="${lang}" aria-label="Escuchar en voz alta" title="Escuchar">🔊</button></div><p class="q">${T_(q,!es)}</p>`;
   if(d.kind==='mc'){
     const o=es?d.oEs:d.oEn,type=d.multi?'checkbox':'radio';
-    h+='<div class="opts2">'+o.map((x,i)=>inter?`<label class="opt"><input type="${type}" name="o" value="${i}"><b>${L[i]}.</b><span>${T_(x,!es)}</span></label>`:`<div class="opt"><b>${L[i]}.</b><span>${T_(x,!es)}</span></div>`).join('')+'</div>';
+    h+='<div class="opts2">'+o.map((x,i)=>inter?`<label class="opt"><input type="${type}" name="o_${lang}" value="${i}"><b>${L[i]}.</b><span>${T_(x,!es)}</span></label>`:`<div class="opt"><b>${L[i]}.</b><span>${T_(x,!es)}</span></div>`).join('')+'</div>';
   }else if(d.kind==='yn'){
-    h+='<div class="rows">'+d.rows.map((r,j)=>`<div class="row"><span class="t">${T_(es?r.es:r.en,!es)}</span>${inter?`<span class="yn"><label><input type="radio" name="r${j}" value="1"> ${es?'Sí':'Yes'}</label><label><input type="radio" name="r${j}" value="0"> No</label></span>`:''}</div>`).join('')+'</div>';
+    h+='<div class="rows">'+d.rows.map((r,j)=>`<div class="row"><span class="t">${T_(es?r.es:r.en,!es)}</span>${inter?`<span class="yn"><label><input type="radio" name="r${j}_${lang}" value="1"> ${es?'Sí':'Yes'}</label><label><input type="radio" name="r${j}_${lang}" value="0"> No</label></span>`:''}</div>`).join('')+'</div>';
   }else{
-    h+='<div class="rows">'+d.rows.map((r,j)=>`<div class="row"><span class="t">${T_(es?r.es:r.en,!es)}</span>${inter?`<select name="m${j}" aria-label="Respuesta ${j+1}"><option value="">—</option>${d.pool.map((p,k)=>`<option value="${k}">${esc(pl(p))}</option>`).join('')}</select>`:''}</div>`).join('')+'</div>';
+    h+='<div class="rows">'+d.rows.map((r,j)=>`<div class="row"><span class="t">${T_(es?r.es:r.en,!es)}</span>${inter?`<select name="m${j}_${lang}" aria-label="Respuesta ${j+1}"><option value="">—</option>${d.pool.map((p,k)=>`<option value="${k}">${esc(pl(p))}</option>`).join('')}</select>`:''}</div>`).join('')+'</div>';
   }
   return h+'</div>';
 }
 function qCols(d){const lang=st.lang;return `<div class="${lang==='both'?'cols':'cols one'}" id="tcols">${(lang!=='en'?tside(d,'es',true):'')+(lang!=='es'?tside(d,'en',true):'')}</div>`}
 function getAns(d,root){
-  if(d.kind==='mc')return [...root.querySelectorAll('input[name=o]:checked')].map(x=>+x.value).sort((a,b)=>a-b);
-  if(d.kind==='yn')return d.rows.map((r,j)=>{const c=root.querySelector(`input[name=r${j}]:checked`);return c?c.value==='1':null});
-  return d.rows.map((r,j)=>{const v=root.querySelector(`select[name=m${j}]`).value;return v===''?null:d.pool[+v]});
+  if(d.kind==='mc')return [...new Set([...root.querySelectorAll('input[name^=o_]:checked')].map(x=>+x.value))].sort((a,b)=>a-b);
+  if(d.kind==='yn')return d.rows.map((r,j)=>{const c=root.querySelector(`input[name^=r${j}_]:checked`);return c?c.value==='1':null});
+  return d.rows.map((r,j)=>{const v=([...root.querySelectorAll(`select[name^=m${j}_]`)].map(x=>x.value).find(x=>x!=='')||'');return v===''?null:d.pool[+v]});
 }
 function setAns(d,a,root){
   if(!a)return;
-  if(d.kind==='mc')a.forEach(i=>root.querySelectorAll('input[name=o]').forEach(x=>{if(+x.value===i)x.checked=true}));
-  else if(d.kind==='yn')a.forEach((v,j)=>{if(v!==null)root.querySelectorAll(`input[name=r${j}]`).forEach(x=>{if(x.value===(v?'1':'0'))x.checked=true})});
-  else a.forEach((v,j)=>{if(v!==null)root.querySelectorAll(`select[name=m${j}]`).forEach(s=>s.value=String(d.pool.indexOf(v)))});
+  if(d.kind==='mc')a.forEach(i=>root.querySelectorAll('input[name^=o_]').forEach(x=>{if(+x.value===i)x.checked=true}));
+  else if(d.kind==='yn')a.forEach((v,j)=>{if(v!==null)root.querySelectorAll(`input[name^=r${j}_]`).forEach(x=>{if(x.value===(v?'1':'0'))x.checked=true})});
+  else a.forEach((v,j)=>{if(v!==null)root.querySelectorAll(`select[name^=m${j}_]`).forEach(s=>s.value=String(d.pool.indexOf(v)))});
 }
 const answered=(d,a)=>!a?false:d.kind==='mc'?a.length>0:a.some(x=>x!==null);
 function isRight(d,a){
@@ -601,6 +601,15 @@ xv.addEventListener('click',e=>{
   else if(id==='xend'){xFinish(false)}
   else if(b.dataset.go!==undefined){xSave();X.i=+b.dataset.go;X._confirm=false;xShow()}
 });
+/* sincroniza las respuestas entre la columna ES y la EN */
+document.addEventListener('change',e=>{
+  const t=e.target,m=/^(o|r\d+|m\d+)_(es|en)$/.exec(t.name||'');if(!m)return;
+  const root=t.closest('#test,#exam');if(!root)return;
+  root.querySelectorAll(`[name="${m[1]}_${m[2]==='es'?'en':'es'}"]`).forEach(x=>{
+    if(t.tagName==='SELECT')x.value=t.value;
+    else if(x.value===t.value)x.checked=t.checked;
+  });
+});
 /* ---------- teclado ---------- */
 document.addEventListener('keydown',e=>{
   if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)&&e.target.type!=='radio'&&e.target.type!=='checkbox')return;
@@ -609,7 +618,7 @@ document.addEventListener('keydown',e=>{
   if(!root)return;
   if(e.key==='Enter'){const b=root.querySelector('#tcheck,#xnext');if(b){e.preventDefault();b.click()}return}
   const i='abcdefghijkl'.indexOf(e.key.toLowerCase());
-  const inputs=root.querySelectorAll('input[name=o]');
+  const col0=root.querySelector('.col'),inputs=col0?col0.querySelectorAll('input[name^=o_]'):[];
   if(i>=0&&i<inputs.length&&e.key.length===1){e.preventDefault();inputs[i].click()}
 });
 /* ---------- VOCABULARIO ---------- */
